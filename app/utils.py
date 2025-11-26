@@ -1,13 +1,25 @@
 # utils.py
 from django.template.loader import render_to_string
 from django.core.files.base import ContentFile
-from weasyprint import HTML
 from io import BytesIO
+import logging
+
+logger = logging.getLogger(__name__)
+
+try:
+    from weasyprint import HTML
+except (ImportError, OSError) as e:
+    HTML = None
+    logger.warning(f"WeasyPrint not available: {e}. PDF generation disabled.")
 
 def generar_pdf_comprobante(pago):
     """
     Genera un PDF con los datos del pago y lo guarda en el campo 'comprobante'.
     """
+    if HTML is None:
+        logger.warning("Cannot generate PDF: WeasyPrint is not installed or configured correctly.")
+        return
+
     # Renderizar HTML con los datos del pago
     html_string = render_to_string('comprobantes/comprobante_pago.html', {'pago': pago})
 

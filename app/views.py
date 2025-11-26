@@ -190,6 +190,8 @@ class AntecedentesViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
     queryset = Antecedentes.objects.all()
     serializer_class = AntecedentesSerializer
     permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['cliente', 'nutricionista']
 
 class SeguimientoViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
     queryset = Seguimiento.objects.all()
@@ -231,10 +233,70 @@ class DetalleRutinaViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
     serializer_class = DetalleRutinaSerializer
     permission_classes = [IsAuthenticated]
 
-class DisciplinaViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
-    queryset = Disciplina.objects.all()
+class DisciplinaViewSet(BitacoraLoggerMixin, viewsets.ModelViewSet):
+    """
+    ViewSet para administrar disciplinas (CU13).
+    
+    Permisos por rol:
+    - Administrador: CRUD completo (crear, leer, actualizar, eliminar)
+    - Instructor: Solo lectura de sus disciplinas asignadas
+    - Cliente/Nutricionista: Solo lectura de todas las disciplinas
+    
+    Endpoints:
+    - GET /api/disciplinas/ - Listar disciplinas (filtradas por rol)
+    - POST /api/disciplinas/ - Crear nueva disciplina (solo admin)
+    - GET /api/disciplinas/{id}/ - Ver detalle de disciplina
+    - PUT /api/disciplinas/{id}/ - Actualizar disciplina completa (solo admin)
+    - PATCH /api/disciplinas/{id}/ - Actualizar disciplina parcial (solo admin)
+    - DELETE /api/disciplinas/{id}/ - Eliminar disciplina (solo admin)
+    - GET /api/disciplinas/mis-disciplinas/ - Ver disciplinas asignadas (solo instructor)
+    """
     serializer_class = DisciplinaSerializer
     permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['grupo', 'sala', 'instructor']
+    search_fields = ['nombre', 'descripcion', 'grupo']
+    ordering_fields = ['nombre', 'cupo', 'id']
+    ordering = ['nombre']
+
+    def get_queryset(self):
+        """
+        Filtrar disciplinas según el rol del usuario:
+        - Administrador: Ve todas las disciplinas
+        - Instructor: Ve solo sus disciplinas asignadas
+        - Otros roles: Ven todas las disciplinas (solo lectura)
+        """
+        user = self.request.user
+        
+        # Si es superusuario o administrador, ve todas
+        if user.is_superuser or (user.rol and user.rol.nombre == 'Administrador'):
+            return Disciplina.objects.all()
+        
+        # Si es instructor, ve solo sus disciplinas asignadas
+        try:
+            instructor = Instructor.objects.get(usuario=user)
+            return Disciplina.objects.filter(instructor=instructor)
+        except Instructor.DoesNotExist:
+            pass
+        
+        # Otros roles (Cliente, Nutricionista) ven todas (solo lectura)
+        return Disciplina.objects.all()
+    
+    def get_permissions(self):
+        """
+        Permisos personalizados según la acción:
+        - list, retrieve: Cualquier usuario autenticado
+        - create, update, partial_update, destroy: Solo administradores
+        """
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            # Solo administradores pueden crear/editar/eliminar
+            from .permissions import IsAdministrador
+            permission_classes = [IsAuthenticated, IsAdministrador]
+        else:
+            # Cualquier usuario autenticado puede ver
+            permission_classes = [IsAuthenticated]
+        
+        return [permission() for permission in permission_classes]
 
     @action(detail=True, methods=['get'])
     def horarios(self, request, pk=None):
@@ -245,6 +307,29 @@ class DisciplinaViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
         horarios = disciplina.horarios.all()
         serializer = HorarioSerializer(horarios, many=True)
         return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'], url_path='mis-disciplinas')
+    def mis_disciplinas(self, request):
+        """
+        Endpoint para que un instructor vea sus disciplinas asignadas.
+        GET /api/disciplinas/mis-disciplinas/
+        """
+        try:
+            # Verificar si el usuario es un instructor
+            instructor = Instructor.objects.get(usuario=request.user)
+            # Obtener disciplinas asignadas a este instructor
+            disciplinas = Disciplina.objects.filter(instructor=instructor)
+            serializer = self.get_serializer(disciplinas, many=True)
+            return Response({
+                'count': disciplinas.count(),
+                'instructor': f"{instructor.usuario.nombre} {instructor.usuario.apellido_paterno}",
+                'disciplinas': serializer.data
+            })
+        except Instructor.DoesNotExist:
+            return Response(
+                {'error': 'El usuario no es un instructor'},
+                status=status.HTTP_403_FORBIDDEN
+            )
 
 class SalaViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
     queryset = Sala.objects.all()
@@ -265,6 +350,8 @@ class HorarioViewSet(BitacoraLoggerMixin,viewsets.ModelViewSet):
     queryset = Horario.objects.all()
     serializer_class = HorarioSerializer
     permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['disciplina', 'sala', 'instructor', 'dia']
 
     @action(detail=True, methods=['get'])
     def reservas(self, request, pk=None):

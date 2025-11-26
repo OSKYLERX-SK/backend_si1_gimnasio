@@ -20,6 +20,6 @@ class Command(BaseCommand):
             user.rol = admin_role
             user.save()
 
-            self.stdout.wwrite(self.style.SUCCESS('Default superuser "admin" created and assigned the "Administrador" role.'))
+            self.stdout.write(self.style.SUCCESS('Default superuser "admin" created and assigned the "Administrador" role.'))
         else:
             self.stdout.write(self.style.SUCCESS('Superuser "admin" already exists.'))

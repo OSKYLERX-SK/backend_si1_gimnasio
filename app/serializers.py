@@ -73,9 +73,39 @@ class EjercicioSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class DisciplinaSerializer(serializers.ModelSerializer):
+    # Campos de solo lectura para mostrar información relacionada
+    sala_nombre = serializers.CharField(source='sala.nombre', read_only=True)
+    instructor_nombre = serializers.SerializerMethodField(read_only=True)
+    
     class Meta:
         model = Disciplina
-        fields = '__all__'
+        fields = ['id', 'nombre', 'grupo', 'descripcion', 'cupo', 
+                  'sala', 'sala_nombre', 'instructor', 'instructor_nombre']
+        read_only_fields = ['id']
+    
+    def get_instructor_nombre(self, obj):
+        """Retorna el nombre completo del instructor"""
+        if obj.instructor:
+            return f"{obj.instructor.usuario.nombre} {obj.instructor.usuario.apellido_paterno}"
+        return None
+    
+    def validate(self, data):
+        """Validar que sala e instructor existan (según CU13)"""
+        # Validar que sala existe (si se proporciona)
+        if 'sala' in data and data['sala'] is not None:
+            if not Sala.objects.filter(id=data['sala'].id).exists():
+                raise serializers.ValidationError({"sala": "La sala especificada no existe."})
+        
+        # Validar que instructor existe (si se proporciona)
+        if 'instructor' in data and data['instructor'] is not None:
+            if not Instructor.objects.filter(usuario_id=data['instructor'].usuario_id).exists():
+                raise serializers.ValidationError({"instructor": "El instructor especificado no existe."})
+        
+        # Validar que el cupo sea positivo
+        if 'cupo' in data and data['cupo'] <= 0:
+            raise serializers.ValidationError({"cupo": "El cupo debe ser mayor a 0."})
+        
+        return data
 
 class SalaSerializer(serializers.ModelSerializer):
     class Meta:
@@ -175,6 +205,8 @@ class InstructorSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         if instance.usuario:
             representation['usuario_username'] = instance.usuario.username
+            representation['nombre'] = instance.usuario.nombre
+            representation['apellido_paterno'] = instance.usuario.apellido_paterno
         return representation
 
 class NutricionistaSerializer(serializers.ModelSerializer):
@@ -186,6 +218,8 @@ class NutricionistaSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         if instance.usuario:
             representation['usuario_username'] = instance.usuario.username
+            representation['nombre'] = instance.usuario.nombre
+            representation['apellido_paterno'] = instance.usuario.apellido_paterno
         return representation
 
 class ClienteSerializer(serializers.ModelSerializer):

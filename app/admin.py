@@ -94,9 +94,9 @@ class DetalleRutinaAdmin(admin.ModelAdmin):
 
 @admin.register(Disciplina)
 class DisciplinaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'capacidad', 'descripcion')
-    search_fields = ('nombre', 'descripcion')
-    list_filter = ('capacidad',)
+    list_display = ('nombre', 'grupo', 'cupo', 'sala', 'instructor')
+    search_fields = ('nombre', 'descripcion', 'grupo')
+    list_filter = ('grupo', 'sala', 'instructor')
 
 @admin.register(Sala)
 class SalaAdmin(admin.ModelAdmin):

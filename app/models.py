@@ -160,8 +160,11 @@ class DetalleRutina(models.Model):
 
 class Disciplina(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
+    grupo = models.CharField(max_length=100, blank=True, null=True, help_text="Grupo o categoría de la disciplina")
     descripcion = models.TextField(blank=True, null=True)
-    capacidad = models.IntegerField(default=1) # Capacidad máxima de la disciplina
+    cupo = models.IntegerField(default=1, help_text="Capacidad máxima de la disciplina")
+    sala = models.ForeignKey('Sala', on_delete=models.SET_NULL, null=True, blank=True, related_name='disciplinas', help_text="Sala asignada a la disciplina")
+    instructor = models.ForeignKey('Instructor', on_delete=models.SET_NULL, null=True, blank=True, related_name='disciplinas_asignadas', help_text="Instructor responsable de la disciplina")
 
     class Meta:
         verbose_name = "Disciplina"
